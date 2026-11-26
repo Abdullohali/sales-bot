@@ -1,0 +1,22 @@
+{% extends "_page.html" %}
+{% block page %}
+<div class="col-lg-5">
+<form method="post" class="card">
+  <div class="card-body">
+    <p class="text-secondary">{{ t("p.periods.note") }}</p>
+    <label class="form-label">{{ t("p.periods.month") }}</label>
+    <input type="month" name="month" value="{{ suggest }}" class="form-control">
+  </div>
+  <div class="card-footer text-end"><button class="btn btn-primary" type="submit"><i class="fa-solid fa-lock me-2"></i>{{ t("p.periods.close") }}</button></div>
+</form>
+</div>
+<div class="col-lg-7"><div class="card">
+  {% if rows %}
+  <table class="table card-table mb-0">
+    <thead><tr><th>{{ t("p.periods.month") }}</th><th>{{ t("p.h.who") }}</th><th>{{ t("p.h.when") }}</th><th></th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td>{{ r.month.strftime("%Y-%m") }}</td><td>{{ r.closed_by }}</td><td>{{ r.closed_at.strftime("%Y-%m-%d %H:%M") }}</td>
+      <td class="text-end">{% if is_admin(request) %}<form method="post" class="d-inline"><input type="hidden" name="month" value="{{ r.month.strftime('%Y-%m') }}"><button class="btn btn-sm btn-light-soft" name="reopen" value="1">{{ t("p.periods.reopen") }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<div class="app-empty"><i class="fa-solid fa-lock-open"></i>{{ t("p.periods.none") }}</div>{% endif %}
+</div></div>
+{% endblock %}

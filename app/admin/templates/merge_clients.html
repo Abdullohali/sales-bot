@@ -1,0 +1,14 @@
+{% extends "_page.html" %}
+{% block page %}
+<div class="col-lg-8">
+<form method="post" action="?pks={{ pks }}" class="card">
+  <div class="card-body">
+    <p>{{ t("p.merge.note") }}</p>
+    <ul>{% for c in sources %}<li>{{ c.name }}{% if c.inn %} · {{ c.inn }}{% endif %}</li>{% endfor %}</ul>
+    <label class="form-label">{{ t("p.merge.target") }}</label>
+    <select name="target" class="form-select">{% for c in targets %}<option value="{{ c.id }}">{{ c.name }}{% if c.inn %} · {{ c.inn }}{% endif %}</option>{% endfor %}</select>
+  </div>
+  <div class="card-footer text-end"><button class="btn btn-primary" type="submit">{{ t("p.action.merge") }}</button></div>
+</form>
+</div>
+{% endblock %}

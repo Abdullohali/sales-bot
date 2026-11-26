@@ -1,0 +1,11 @@
+{# Base of our own pages: title + optional error / notice. #}
+{% extends "sqladmin/layout.html" %}
+{% block content_header %}
+<div class="row align-items-center"><div class="col"><h2 class="page-title">{{ title }}</h2></div>
+  <div class="col-auto">{% block page_actions %}{% endblock %}</div></div>
+{% endblock %}
+{% block content %}
+{% if error %}<div class="col-12"><div class="alert alert-danger mb-0">{{ error }}</div></div>{% endif %}
+{% if notice %}<div class="col-12"><div class="alert alert-success mb-0">{{ notice }}</div></div>{% endif %}
+{% block page %}{% endblock %}
+{% endblock %}

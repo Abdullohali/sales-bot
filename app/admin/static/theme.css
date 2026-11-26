@@ -473,6 +473,24 @@ aside.navbar-vertical .navbar-toggler {
   white-space: nowrap;
 }
 
+/* sum above each bar (TZ §5.2); vertical when bars are narrow (month / quarter) */
+.app-bar-value {
+  margin-bottom: .25rem;
+  color: var(--app-muted);
+  font-size: .62rem;
+  white-space: nowrap;
+  line-height: 1;
+}
+.app-bars:has(> .app-bar:nth-child(10)) { gap: .2rem; }
+.app-bars:has(> .app-bar:nth-child(10)) .app-bar-value { writing-mode: vertical-rl; transform: rotate(180deg); }
+.app-bars:has(> .app-bar:nth-child(10)) .app-bar-label { font-size: .55rem; writing-mode: vertical-rl; transform: rotate(180deg); }
+
+/* forms of our own pages (invoice edit, payments) */
+.app-lines td { vertical-align: middle; }
+.app-lines input, .app-lines select { min-width: 5rem; }
+.app-badge-plus { background: #e7efff; color: #2a5bd7; }
+.app-badge-incl { background: #e3f8ea; color: #1b8a4a; }
+
 @keyframes app-grow {
   from { transform: scaleY(0); }
   to { transform: scaleY(1); }

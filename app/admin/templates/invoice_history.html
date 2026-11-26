@@ -1,0 +1,33 @@
+{% extends "_page.html" %}
+{% block page_actions %}<a class="btn btn-light-soft" href="{{ url_for('admin:view-invoice_edit', pk=sale.id) }}"><i class="fa-solid fa-arrow-left me-1"></i>{{ t("p.inv.back") }}</a>{% endblock %}
+{% block page %}
+<div class="col-12"><div class="card">
+  {% if entries %}
+  <div class="table-responsive"><table class="table table-vcenter card-table mb-0">
+    <thead><tr><th>{{ t("p.h.when") }}</th><th>{{ t("p.h.who") }}</th><th>{{ t("p.h.what") }}</th><th>{{ t("p.h.changes") }}</th></tr></thead>
+    <tbody>
+    {% for h, changes in entries %}
+    <tr>
+      <td class="text-nowrap">{{ h.at.strftime("%Y-%m-%d %H:%M") }}</td>
+      <td class="text-nowrap">{{ h.actor }}</td>
+      <td>{{ t("p.h.action." ~ h.action) }}{% if h.note %}<div class="text-secondary small">{{ h.note }}</div>{% endif %}</td>
+      <td class="small">
+        {% if h.action == "edit" or h.action == "esf" %}
+        {% for key, old, new in changes %}
+          {% if key == "items" %}
+          <div><b>{{ t("p.f.lines") }}:</b></div>
+          <div class="text-danger">− {% for i in old or [] %}{{ i.product }} {{ i.qty }} × {{ i.price }} = {{ i.total }}{% if not loop.last %}; {% endif %}{% endfor %}</div>
+          <div class="text-success">+ {% for i in new or [] %}{{ i.product }} {{ i.qty }} × {{ i.price }} = {{ i.total }}{% if not loop.last %}; {% endif %}{% endfor %}</div>
+          {% else %}
+          <div><b>{{ key }}</b>: <span class="text-danger">{{ old if old is not none else "—" }}</span> → <span class="text-success">{{ new if new is not none else "—" }}</span></div>
+          {% endif %}
+        {% endfor %}
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<div class="app-empty"><i class="fa-solid fa-box-open"></i>{{ t("p.h.empty") }}</div>{% endif %}
+</div></div>
+{% endblock %}

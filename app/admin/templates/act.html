@@ -1,0 +1,29 @@
+{% extends "_page.html" %}
+{% block page %}
+<div class="col-12">
+  <form method="get" class="card"><div class="card-body row g-2 align-items-end">
+    <div class="col-md-4"><label class="form-label">{{ t("p.f.client") }}</label><select name="client" class="form-select" required><option value="">—</option>{% for c in clients %}<option value="{{ c.id }}" {% if c.id == client_id %}selected{% endif %}>{{ c.name }}{% if c.inn %} · {{ c.inn }}{% endif %}</option>{% endfor %}</select></div>
+    <div class="col-6 col-md-2"><label class="form-label">{{ t("p.r.from") }}</label><input type="date" name="from" value="{{ d_from }}" class="form-control"></div>
+    <div class="col-6 col-md-2"><label class="form-label">{{ t("p.r.to") }}</label><input type="date" name="to" value="{{ d_to }}" class="form-control"></div>
+    <div class="col-auto"><button class="btn btn-primary" type="submit">{{ t("p.r.show") }}</button></div>
+    {% if act %}
+    <div class="col-auto"><button class="btn btn-light-soft" name="pdf" value="1" type="submit"><i class="fa-solid fa-file-pdf me-2"></i>PDF</button></div>
+    <div class="col-auto"><button class="btn btn-success" name="xlsx" value="1" type="submit"><i class="fa-solid fa-file-excel me-2"></i>Excel</button></div>
+    {% endif %}
+  </div></form>
+</div>
+{% if act %}
+<div class="col-12"><div class="card">
+  <div class="card-header"><h3 class="card-title">{{ t("act.parties", ours=company.name or "—", theirs=act.client.legal_name or act.client.name) }}</h3></div>
+  <div class="table-responsive"><table class="table table-sm card-table mb-0 app-num-table">
+    <thead><tr><th>{{ t("act.col.date") }}</th><th>{{ t("act.col.doc") }}</th><th class="text-end">{{ t("act.col.debit") }}</th><th class="text-end">{{ t("act.col.credit") }}</th></tr></thead>
+    <tbody>
+      <tr class="fw-semibold"><td colspan="2">{{ t("act.opening") }}</td><td class="text-end">{{ fmt(act.opening) if act.opening >= 0 }}</td><td class="text-end">{{ fmt(-act.opening) if act.opening < 0 }}</td></tr>
+      {% for l in act.lines %}<tr><td>{{ l.day.isoformat() }}</td><td>{{ t("act.kind." ~ l.kind, doc=l.doc) }}</td><td class="text-end">{{ fmt(l.debit) if l.debit }}</td><td class="text-end">{{ fmt(l.credit) if l.credit }}</td></tr>{% endfor %}
+      <tr class="fw-semibold"><td colspan="2">{{ t("act.turnover") }}</td><td class="text-end">{{ fmt(act.debit) }}</td><td class="text-end">{{ fmt(act.credit) }}</td></tr>
+      <tr class="fw-bold"><td colspan="2">{{ t("act.closing") }}</td><td class="text-end">{{ fmt(act.closing) if act.closing >= 0 }}</td><td class="text-end">{{ fmt(-act.closing) if act.closing < 0 }}</td></tr>
+    </tbody>
+  </table></div>
+</div></div>
+{% endif %}
+{% endblock %}

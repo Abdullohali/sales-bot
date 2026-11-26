@@ -1,0 +1,27 @@
+{% extends "_page.html" %}
+{% block page_actions %}<a class="btn btn-light-soft" href="{{ url_for('admin:details', identity='sale', pk=sale.id) }}"><i class="fa-solid fa-arrow-left me-1"></i>{{ t("p.inv.back") }}</a>{% endblock %}
+{% block page %}
+<div class="col-12">
+<form method="post" class="card">
+  <div class="card-body">
+    {% if sale.esf_status == "signed" %}<div class="alert alert-info">{{ t("p.ret.corrective_note") }}</div>{% endif %}
+    <div class="row g-3 mb-3">
+      <div class="col-md-3"><label class="form-label">{{ t("p.f.date") }}</label><input type="date" name="date" value="{{ today }}" class="form-control"></div>
+      <div class="col-md-3"><label class="form-label">{{ t("p.f.reason") }}</label><select name="reason" class="form-select">{% for r in reasons %}<option value="{{ r }}">{{ t("ret.reason." ~ r) }}</option>{% endfor %}</select></div>
+      <div class="col-md-6"><label class="form-label">{{ t("p.f.comment") }}</label><input name="comment" class="form-control"></div>
+    </div>
+    <div class="table-responsive"><table class="table table-sm app-lines">
+      <thead><tr><th>{{ t("col.product") }}</th><th class="text-end">{{ t("p.ret.shipped") }}</th><th class="text-end">{{ t("p.ret.left") }}</th><th class="text-end">{{ t("p.r.total") }}</th><th>{{ t("p.ret.qty") }}</th></tr></thead>
+      <tbody>
+      {% for i, left in rows %}
+      <tr><td>{{ i.product.title }} ({{ i.product.unit }})</td><td class="text-end">{{ fmt_qty(i.qty) }}</td><td class="text-end">{{ fmt_qty(left) }}</td><td class="text-end">{{ fmt(i.total) }}</td>
+        <td><input name="qty_{{ i.id }}" class="form-control form-control-sm" inputmode="decimal" {% if left <= 0 %}disabled{% endif %} placeholder="0"></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="text-secondary small mb-0">{{ t("p.ret.note") }}</p>
+  </div>
+  <div class="card-footer text-end"><button class="btn btn-primary" type="submit"><i class="fa-solid fa-rotate-left me-2"></i>{{ t("p.ret.save") }}</button></div>
+</form>
+</div>
+{% endblock %}

@@ -221,7 +221,8 @@ async def panel(monkeypatch, engine, session_maker, session):
     session.add(AdminUser(username="buh", password_hash=hash_password("secret123"), role="accountant"))
     await session.commit()
     monkeypatch.setattr("app.admin.auth.SessionLocal", session_maker)
-    monkeypatch.setattr("app.admin.pages.SessionLocal", session_maker)
+    for module in ("pages", "invoices", "finance"):
+        monkeypatch.setattr(f"app.admin.{module}.SessionLocal", session_maker)
     app = FastAPI()
     setup_admin(app, engine, "test-secret")
     return TestClient(app)
@@ -275,9 +276,12 @@ async def test_panel_import_errors_and_template(panel):
     assert panel.get("/admin/products-import", follow_redirects=False).headers["location"].endswith("/product/list")
 
 
-async def test_panel_import_is_admin_only(panel):
+async def test_panel_import_rights(panel):
+    """Accountants import directories (TZ §5.3); couriers (bot access) stay admin-only."""
     login(panel, "buh")
     r = panel.get("/admin/client/list?lang=uz")
-    assert r.status_code == 200 and 'id="modal-file-import"' not in r.text
+    assert r.status_code == 200 and 'id="modal-file-import"' in r.text
     files = {"file": ("c.csv", b"Client\nX\n")}
-    assert panel.post("/admin/import", data={"kind": "clients"}, files=files).status_code in (403, 404)
+    assert panel.post("/admin/import", data={"kind": "clients"}, files=files).json()["ok"] is True
+    files = {"file": ("k.csv", b"Telegram ID;Name\n5;A\n")}
+    assert panel.post("/admin/import", data={"kind": "couriers"}, files=files).json()["ok"] is False

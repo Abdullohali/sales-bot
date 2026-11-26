@@ -1,4 +1,5 @@
-"""Admin panel home page: today's numbers, last 7 days, latest invoices."""
+"""Admin panel home page (TZ §5.2): sales today / this month, money received, client debts,
+invoices without a signed ESF, top-5 clients and products, chart for 7 days / month / quarter."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -8,62 +9,82 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.db.models import Client, Courier, Product, Sale, SaleItem
+from app.db.models import Sale, SaleItem
+from app.services import analytics, ledger
 from app.services.clock import today_local
-from app.services.sales import list_sales, sale_totals
+from app.services.sales import sale_totals
+from app.services.vat import Amounts
 
-DAYS = 7
 RECENT = 6
+PERIODS = ("7", "month", "quarter")
 
 
 @dataclass
-class DayBar:
-    day: date
+class Bar:
+    label: str
     total: Decimal
-    count: int
-    height: int  # 0..100, % of the best day
-    is_today: bool
+    height: int  # 0..100, % of the best bar
+    is_current: bool
 
 
-async def _active_count(session: AsyncSession, model) -> int:
-    return int(await session.scalar(select(func.count()).select_from(model).where(model.active.is_(True))) or 0)
+async def _amounts(session: AsyncSession, d_from: date, d_to: date) -> Amounts:
+    t = await analytics.by_period(session, analytics.Filters(d_from, d_to, group="month"), None)
+    return Amounts(*t.totals[1:4]) if t.totals else Amounts()
 
 
-async def dashboard_data(session: AsyncSession) -> dict:
+async def _bars(session: AsyncSession, period: str, today: date) -> list[Bar]:
+    if period == "quarter":  # 13 weeks
+        start = today - timedelta(days=today.weekday()) - timedelta(weeks=12)
+        buckets = [(start + timedelta(weeks=i), start + timedelta(weeks=i, days=6)) for i in range(13)]
+    else:
+        days = 7 if period == "7" else 30
+        buckets = [(today - timedelta(days=days - 1 - i),) * 2 for i in range(days)]
+    per_day = await analytics.period_totals(session, analytics.Filters(buckets[0][0], today, group="day"))
+    out = []
+    for a, b in buckets:
+        total = sum((v.total for k, v in per_day.items() if a.isoformat() <= k <= b.isoformat()), Decimal(0))
+        label = a.strftime("%d.%m")
+        out.append(Bar(label, total, 0, a <= today <= b))
+    best = max((x.total for x in out), default=Decimal(0))
+    for x in out:
+        x.height = int(x.total * 100 / best) if best > 0 else 0
+    return out
+
+
+async def dashboard_data(session: AsyncSession, period: str = "7") -> dict:
     today = today_local()
-    start = today - timedelta(days=DAYS - 1)
-    sales = await list_sales(session, start, today)
+    month = today.replace(day=1)
+    period = period if period in PERIODS else "7"
 
-    by_day: dict[date, tuple[Decimal, int]] = {start + timedelta(days=i): (Decimal(0), 0) for i in range(DAYS)}
-    for s in sales:
-        total, count = by_day[s.sale_date]
-        by_day[s.sale_date] = (total + sale_totals(s).total, count + 1)
-    best = max((v[0] for v in by_day.values()), default=Decimal(0))
-    bars = [
-        DayBar(d, total, count, int(total * 100 / best) if best else 0, d == today)
-        for d, (total, count) in by_day.items()
-    ]
-
+    debts = await ledger.debts(session, today)
+    unsigned = await session.scalar(
+        select(func.count(Sale.id)).where(Sale.is_deleted.is_(False), Sale.esf_status != "signed")
+    )
+    f_month = analytics.Filters(month, today)
+    top_clients = sorted((await analytics.by_client(session, f_month, None)).rows, key=lambda r: -r[4])[:5]
+    top_products = sorted((await analytics.by_product(session, f_month, None)).rows, key=lambda r: -r[5])[:5]
     recent = (
         await session.scalars(
             select(Sale)
             .where(Sale.is_deleted.is_(False))
             .options(selectinload(Sale.items).selectinload(SaleItem.product), selectinload(Sale.client))
-            .order_by(Sale.id.desc())
+            .order_by(Sale.number.desc())
             .limit(RECENT)
         )
     ).all()
-
-    today_total, today_count = by_day[today]
-    week_total = sum((v[0] for v in by_day.values()), Decimal(0))
     return {
         "today": today,
-        "today_total": today_total,
-        "today_count": today_count,
-        "week_total": week_total,
-        "clients": await _active_count(session, Client),
-        "products": await _active_count(session, Product),
-        "couriers": await _active_count(session, Courier),
-        "bars": bars,
+        "period": period,
+        "periods": PERIODS,
+        "sales_today": await _amounts(session, today, today),
+        "sales_month": await _amounts(session, month, today),
+        "received_today": await ledger.received(session, today, today),
+        "received_month": await ledger.received(session, month, today),
+        "debt": sum((r.debt for r in debts), Decimal(0)),
+        "overdue": sum((r.overdue for r in debts), Decimal(0)),
+        "unsigned": int(unsigned or 0),
+        "top_clients": [(r[0], r[4]) for r in top_clients],
+        "top_products": [(r[0], r[5]) for r in top_products],
+        "bars": await _bars(session, period, today),
         "recent": [(s, sale_totals(s).total) for s in recent],
     }

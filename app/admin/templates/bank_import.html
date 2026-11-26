@@ -1,0 +1,32 @@
+{% extends "_page.html" %}
+{% block page %}
+{% if saved is not none %}<div class="col-12"><div class="alert alert-success mb-0">{{ t("bank.saved", n=saved) }}</div></div>{% endif %}
+<div class="col-12">
+  <form method="post" enctype="multipart/form-data" class="card"><div class="card-body row g-2 align-items-end">
+    <div class="col-md-6"><label class="form-label">{{ t("bank.file") }}</label><input type="file" name="file" accept=".xlsx,.csv" class="form-control" required></div>
+    <div class="col-auto"><button class="btn btn-primary" type="submit"><i class="fa-solid fa-upload me-2"></i>{{ t("bank.check") }}</button></div>
+    <div class="col-12 text-secondary small">{{ t("bank.note") }}</div>
+  </div></form>
+</div>
+{% if rows is not none %}
+<div class="col-12">
+<form method="post" class="card">
+  <input type="hidden" name="payload" value="{{ payload }}">
+  <div class="table-responsive"><table class="table table-sm card-table mb-0">
+    <thead><tr><th></th><th>{{ t("bank.line") }}</th><th>{{ t("p.f.date") }}</th><th class="text-end">{{ t("p.f.amount") }}</th><th>{{ t("p.f.payer_inn") }}</th><th>{{ t("p.f.client") }}</th><th>{{ t("p.f.pp_number") }}</th><th>{{ t("bank.purpose") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr class="{{ '' if r.ok else 'text-secondary' }}">
+      <td>{% if r.ok %}<input type="checkbox" class="form-check-input" name="line" value="{{ r.line }}" checked>{% endif %}</td>
+      <td>{{ r.line }}</td><td>{{ r.day.isoformat() if r.day else "" }}</td><td class="text-end">{{ fmt(r.amount) if r.amount else "" }}</td>
+      <td>{{ r.inn or "" }}</td><td>{{ r.client.name if r.client else "" }}</td><td>{{ r.doc or "" }}</td><td class="small">{{ r.purpose or "" }}</td>
+      <td class="small">{% if r.duplicate %}{{ t("bank.duplicate") }}{% elif r.problem %}{{ t(r.problem) }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="card-footer text-end"><button class="btn btn-success" type="submit"><i class="fa-solid fa-check me-2"></i>{{ t("bank.confirm") }}</button></div>
+</form>
+</div>
+{% endif %}
+{% endblock %}

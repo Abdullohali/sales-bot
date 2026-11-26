@@ -10,6 +10,8 @@ os.environ.setdefault("REDIS_URL", "")
 os.environ.setdefault("VAT_RATE", "12")
 os.environ.setdefault("COMPANY_NAME", "ООО Тест")
 os.environ.setdefault("COMPANY_INN", "123456789")
+# Most tests use bare directories; the ESF completeness rules are tested in test_accounting.py
+os.environ.setdefault("REQUIRE_COMPLETE_DIRECTORY", "false")
 
 import pytest  # noqa: E402
 from sqlalchemy import event  # noqa: E402

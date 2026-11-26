@@ -32,6 +32,15 @@ def is_admin(request: Request) -> bool:
     return current_role(request) == "admin"
 
 
+def can_write(request: Request) -> bool:
+    """Accountants and admins work with documents, payments, directories and prices (TZ §5.3)."""
+    return current_role(request) in ROLES
+
+
+def actor(request: Request) -> str:
+    return f"web:{current_user(request)}"
+
+
 class AdminAuth(AuthenticationBackend):
     async def login(self, request: Request) -> bool:
         form = await request.form()

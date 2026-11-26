@@ -10,10 +10,9 @@ from openpyxl.utils import get_column_letter
 
 from app.db.models import Sale
 from app.i18n import t
-from app.services import importer
+from app.services import documents, importer
 from app.services.formatting import fmt_date
-from app.services.reports import vat_label
-from app.services.sales import item_amounts, sale_totals
+from app.services.sales import item_amounts
 
 MONEY_FMT = "#,##0.00"
 QTY_FMT = "#,##0.###"
@@ -43,74 +42,66 @@ def _widths(ws, widths: list[int]) -> None:
 
 
 def invoice_filename(sale: Sale, lang: str | None = None) -> str:
-    return t(lang, "xl.invoice_file", id=sale.id)
+    return t(lang, "xl.invoice_file", id=sale.number)
 
 
-def build_invoice_xlsx(sale: Sale, company_name: str, company_inn: str, lang: str | None = None) -> bytes:
+HEADER_ROW = 12  # documents.header_lines() always gives 10 lines
+
+
+def build_invoice_xlsx(sale: Sale, company, lang: str | None = None) -> bytes:
+    """`company`: CompanySettings (or anything with name / inn / address / bank fields)."""
     wb = Workbook()
     ws = wb.active
-    ws.title = t(lang, "xl.invoice_sheet", id=sale.id)[:31]  # Excel sheet title limit
+    ws.title = t(lang, "xl.invoice_sheet", id=sale.number)[:31]  # Excel sheet title limit
 
-    ws["A1"] = t(lang, "xl.invoice_title", id=sale.id, date=fmt_date(sale.sale_date))
+    for r, line in enumerate(documents.header_lines(sale, company, lang), start=1):
+        if line:
+            ws.cell(row=r, column=1, value=line)
     ws["A1"].font = Font(bold=True, size=14)
-    ws["A3"] = t(lang, "xl.supplier", name=company_name) + (t(lang, "xl.inn", inn=company_inn) if company_inn else "")
-    buyer_inn = t(lang, "xl.inn", inn=sale.client.inn) if sale.client.inn else ""
-    ws["A4"] = t(lang, "xl.buyer", name=sale.client.name) + buyer_inn
-    ws["A5"] = t(lang, "xl.courier", name=sale.courier.name)
+    ws.cell(row=1, column=9, value=documents.badge(sale, lang)).font = BOLD
     if sale.is_deleted:
-        ws["A6"] = t(lang, "xl.deleted")
-        ws["A6"].font = Font(bold=True, color="C00000")
+        ws["A10"].font = Font(bold=True, color="C00000")
 
-    rates = {i.vat_rate for i in sale.items}
-    header = [
-        t(lang, "col.n"), t(lang, "col.product"), t(lang, "col.ikpu"), t(lang, "col.unit"), t(lang, "col.qty"),
-        t(lang, "col.price_ex"), t(lang, "col.sum_ex"), vat_label(rates, lang), t(lang, "col.sum_total"),
-    ]  # fmt: skip
-    hr = 8
+    header = documents.table_header(lang)
     for col, title in enumerate(header, start=1):
-        c = ws.cell(row=hr, column=col, value=title)
+        c = ws.cell(row=HEADER_ROW, column=col, value=title)
         c.font = BOLD
         c.border = BORDER
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
-    r = hr
-    for n, item in enumerate(sale.items, start=1):
+    r = HEADER_ROW
+    for values in documents.table_rows(sale, lang):
         r += 1
-        a = item_amounts(item)
-        values = [
-            n,
-            item.product.name,
-            item.product.ikpu or "",
-            item.product.unit,
-            _num(item.qty),
-            _num(item.price_ex_vat.quantize(Decimal("0.01"))),
-            _num(a.ex),
-            _num(a.vat),
-            _num(a.total),
-        ]
         for col, v in enumerate(values, start=1):
-            c = ws.cell(row=r, column=col, value=v)
+            c = ws.cell(row=r, column=col, value=_num(v) if isinstance(v, Decimal) else v)
             c.border = BORDER
-        ws.cell(row=r, column=3).number_format = TEXT_FMT
-        ws.cell(row=r, column=5).number_format = QTY_FMT
-        for col in (6, 7, 8, 9):
+        for col in documents.TEXT_COLS:
+            ws.cell(row=r, column=col).number_format = TEXT_FMT
+        ws.cell(row=r, column=documents.QTY_COL).number_format = QTY_FMT
+        for col in documents.MONEY_COLS:
             ws.cell(row=r, column=col).number_format = MONEY_FMT
 
-    tot = sale_totals(sale)
+    tot = documents.totals(sale)
     r += 1
     ws.cell(row=r, column=2, value=t(lang, "xl.total")).font = BOLD
-    for col, v in ((7, tot.ex), (8, tot.vat), (9, tot.total)):
+    for col, v in ((9, tot.ex), (11, tot.vat), (12, tot.total)):
         c = ws.cell(row=r, column=col, value=_num(v))
         c.font = BOLD
         c.number_format = MONEY_FMT
-    for col in range(1, 10):
+    for col in range(1, len(header) + 1):
         ws.cell(row=r, column=col).border = BORDER
 
-    r += 3
-    ws.cell(row=r, column=2, value=t(lang, "xl.released"))
-    ws.cell(row=r, column=6, value=t(lang, "xl.received"))
+    r += 1
+    ws.cell(row=r, column=2, value=documents.scheme_note(sale, lang)).font = Font(italic=True)
+    if sale.comment:
+        r += 1
+        ws.cell(row=r, column=2, value=t(lang, "inv.comment", v=sale.comment))
+    r += 2
+    for title, name in documents.signers(sale, lang):
+        ws.cell(row=r, column=2, value=f"{title}: ________________ {name}".rstrip())
+        r += 1
 
-    _widths(ws, [5, 32, 20, 7, 10, 14, 16, 14, 16])
+    _widths(ws, [5, 32, 20, 7, 9, 10, 13, 13, 16, 10, 14, 16, 16])
     return _to_bytes(wb)
 
 
@@ -118,7 +109,8 @@ def build_invoice_xlsx(sale: Sale, company_name: str, company_inn: str, lang: st
 
 EXPORT_COLUMNS = [
     "col.date", "col.invoice_no", "col.client", "col.client_inn", "col.courier", "col.product", "col.ikpu", "col.unit",
-    "col.qty", "col.price_ex", "col.sum_ex", "vat", "col.sum_total",
+    "col.qty", "col.price_ex", "col.sum_ex", "vat", "col.sum_total", "col.unit_code", "col.vat_rate", "col.scheme",
+    "col.esf",
 ]  # fmt: skip
 
 
@@ -146,7 +138,7 @@ def build_sales_export(sales: list[Sale], lang: str | None = None) -> bytes:
             a = item_amounts(item)
             ws.append([
                 fmt_date(s.sale_date),
-                s.id,
+                s.number,
                 s.client.name,
                 s.client.inn or "",
                 s.courier.name,
@@ -158,15 +150,19 @@ def build_sales_export(sales: list[Sale], lang: str | None = None) -> bytes:
                 _num(a.ex),
                 _num(a.vat),
                 _num(a.total),
+                item.product.unit_code or "",
+                documents.vat_kind_label(item.vat_kind, lang),
+                documents.badge(s, lang),
+                t(lang, f"esf.{s.esf_status}"),
             ])  # fmt: skip
             row = ws.max_row
-            for col in (4, 7):  # INN, IKPU: digit codes stay text
+            for col in (4, 7, 14):  # INN, IKPU, unit code: digit codes stay text
                 ws.cell(row=row, column=col).number_format = TEXT_FMT
             ws.cell(row=row, column=9).number_format = QTY_FMT
             for col in (10, 11, 12, 13):
                 ws.cell(row=row, column=col).number_format = MONEY_FMT
     ws.freeze_panes = "A2"
-    _widths(ws, [12, 12, 28, 16, 18, 28, 20, 7, 10, 14, 16, 14, 16])
+    _widths(ws, [12, 12, 28, 16, 18, 28, 20, 7, 10, 14, 16, 14, 16, 10, 10, 12, 14])
     return _to_bytes(wb)
 
 

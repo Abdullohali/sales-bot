@@ -70,7 +70,7 @@ def render_courier_report(rep: DailyReport, lang: str | None = None) -> str:
         lines.append(t(lang, "courier_report.none"))
         return "\n".join(lines)
     for s in rep.sales:
-        lines.append(f"№{s.id} · {s.client.name}: {fmt_money(sale_totals(s).total)}")
+        lines.append(f"№{s.number} · {s.client.name}: {fmt_money(sale_totals(s).total)}")
     lines += ["", t(lang, "report.total", v=fmt_money(rep.totals.total))]
     return "\n".join(lines)
 
@@ -82,5 +82,5 @@ def render_sales_list(sales: list[Sale], day: date, lang: str | None = None) -> 
     for s in sales:
         tot = sale_totals(s)
         time = s.created_at.astimezone(local_tz()).strftime("%H:%M") if s.created_at else ""
-        lines.append(f"№{s.id} {time} · {s.client.name} · {s.courier.name} · {fmt_money(tot.total)}")
+        lines.append(f"№{s.number} {time} · {s.client.name} · {s.courier.name} · {fmt_money(tot.total)}")
     return "\n".join(lines)

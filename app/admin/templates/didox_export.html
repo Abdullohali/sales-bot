@@ -1,0 +1,27 @@
+{% extends "_page.html" %}
+{% block page %}
+<div class="col-lg-5">
+  <form method="get" class="card">
+    <div class="card-header"><h3 class="card-title">{{ t("p.didox.period") }}</h3></div>
+    <div class="card-body row g-2">
+      <div class="col-6"><label class="form-label">{{ t("p.r.from") }}</label><input type="date" name="from" value="{{ today }}" class="form-control"></div>
+      <div class="col-6"><label class="form-label">{{ t("p.r.to") }}</label><input type="date" name="to" value="{{ today }}" class="form-control"></div>
+      <div class="col-12"><label class="form-check"><input class="form-check-input" type="checkbox" name="unsigned" value="1" checked><span class="form-check-label">{{ t("p.didox.unsigned") }}</span></label></div>
+    </div>
+    <div class="card-footer text-end"><button class="btn btn-light-soft" type="submit">{{ t("p.r.show") }}</button></div>
+  </form>
+</div>
+<div class="col-lg-7">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title">{{ t("p.didox.selected", n=sales|length) }}</h3></div>
+    <div class="card-body">
+      <ul class="mb-3">{% for s in sales %}<li>№{{ s.number }} · {{ s.sale_date.isoformat() }} · {{ s.client.name }} · {{ fmt(totals(s).total) }} · {{ t("esf." ~ s.esf_status) }}</li>{% endfor %}</ul>
+      {% if sales %}
+      <a class="btn btn-success" href="?{{ request.url.query }}&format=xlsx"><i class="fa-solid fa-file-excel me-2"></i>Excel</a>
+      <a class="btn btn-light-soft" href="?{{ request.url.query }}&format=json"><i class="fa-solid fa-code me-2"></i>JSON</a>
+      {% endif %}
+      <p class="text-secondary small mt-3 mb-0">{{ t("p.didox.note") }}</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "_page.html" %}
+{% block page %}
+<div class="col-lg-8">
+<form method="post" action="?pks={{ pks }}" class="card">
+  <div class="card-body">
+    <p>{{ t("p.action.soft_delete_confirm") }}</p>
+    <ul>{% for s in sales %}<li>№{{ s.number }} · {{ s.sale_date.isoformat() }}</li>{% endfor %}</ul>
+    <label class="form-label">{{ t("p.f.delete_reason") }}</label>
+    <input name="reason" class="form-control" required maxlength="300">
+  </div>
+  <div class="card-footer text-end">
+    <a class="btn btn-light-soft" href="{{ url_for('admin:list', identity='sale') }}">{{ t("btn.cancel") }}</a>
+    <button class="btn btn-danger" type="submit">{{ t("p.action.soft_delete") }}</button>
+  </div>
+</form>
+</div>
+{% endblock %}

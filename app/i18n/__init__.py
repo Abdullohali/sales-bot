@@ -9,12 +9,17 @@ Business data (client/product names, units) is never translated.
 
 from functools import lru_cache
 
-from app.i18n import en, ru, uz
+from app.i18n import acc_en, acc_ru, acc_uz, en, ru, uz
 
 LANGS: tuple[str, ...] = ("uz", "ru", "en")
 FALLBACK = "ru"  # the original language of the project; used when a key is missing
 
-CATALOGS: dict[str, dict[str, str]] = {"uz": uz.MESSAGES, "ru": ru.MESSAGES, "en": en.MESSAGES}
+# base catalogs + sales accounting (acc_*.py: ESF, contracts, payments, debts, returns)
+CATALOGS: dict[str, dict[str, str]] = {
+    "uz": {**uz.MESSAGES, **acc_uz.MESSAGES},
+    "ru": {**ru.MESSAGES, **acc_ru.MESSAGES},
+    "en": {**en.MESSAGES, **acc_en.MESSAGES},
+}
 
 # Shown in language pickers; each name is written in its own language.
 LANG_NAMES: dict[str, str] = {"uz": "🇺🇿 Oʻzbekcha", "ru": "🇷🇺 Русский", "en": "🇬🇧 English"}

@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     TIMEZONE: str = "Asia/Tashkent"
     # uz | ru | en: used when the user's language is unknown (bot) or not chosen (panel)
     DEFAULT_LANGUAGE: str = "ru"
+    # ESF data rules (TZ §2): only products with a valid IKPU + unit code and clients with INN and
+    # bank details can be put into an invoice. Off by default while the existing directories are being
+    # filled; set REQUIRE_COMPLETE_DIRECTORY=true in .env once the accountant has completed them.
+    REQUIRE_COMPLETE_DIRECTORY: bool = False
 
     # Infrastructure
     DATABASE_URL: str = "postgresql+asyncpg://salesbot:salesbot@localhost:5432/salesbot"

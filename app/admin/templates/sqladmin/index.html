@@ -12,23 +12,23 @@
 
 {% block content %}
 {% set stats = [
-  ("sack-dollar", "blue", t("p.d.today_total"), fmt(d.today_total)),
-  ("receipt", "green", t("p.d.today_invoices"), d.today_count),
-  ("store", "amber", t("p.d.clients"), d.clients),
-  ("apple-whole", "violet", t("p.d.products"), d.products),
-  ("truck", "sky", t("p.d.couriers"), d.couriers),
+  ("sack-dollar", "blue", t("p.d.sales_today"), fmt(d.sales_today.total), t("p.d.ex_vat", ex=fmt(d.sales_today.ex), vat=fmt(d.sales_today.vat))),
+  ("calendar", "green", t("p.d.sales_month"), fmt(d.sales_month.total), t("p.d.ex_vat", ex=fmt(d.sales_month.ex), vat=fmt(d.sales_month.vat))),
+  ("money-bill-wave", "sky", t("p.d.received"), fmt(d.received_today), t("p.d.received_month", v=fmt(d.received_month))),
+  ("hand-holding-dollar", "amber", t("p.d.debt"), fmt(d.debt), t("p.d.overdue", v=fmt(d.overdue))),
+  ("file-circle-exclamation", "violet", t("p.d.unsigned"), d.unsigned, ""),
 ] %}
 <div class="col-12">
   <div class="row row-deck row-cards g-3">
-{% for icon, tone, label, value in stats %}
-{# phone: the money card spans the row, counters go two per row #}
-<div class="{{ 'col-12 col-sm-6 col-xl-3' if loop.first else 'col-6 col-xl' }}">
-  <div class="card app-hover{% if not loop.first %} app-stat-small{% endif %}">
+{% for icon, tone, label, value, sub in stats %}
+<div class="{{ 'col-12 col-sm-6 col-xl' if loop.index <= 2 else 'col-6 col-xl' }}">
+  <div class="card app-hover{% if loop.index > 2 %} app-stat-small{% endif %}">
     <div class="app-stat">
       <span class="app-stat-icon app-tone-{{ tone }}"><i class="fa-solid fa-{{ icon }}"></i></span>
       <div class="min-w-0">
         <div class="app-stat-label">{{ label }}</div>
         <div class="app-stat-value">{{ value }}</div>
+        {% if sub %}<div class="text-secondary small">{{ sub }}</div>{% endif %}
       </div>
     </div>
   </div>
@@ -40,19 +40,46 @@
 <div class="col-lg-8">
   <div class="card">
     <div class="card-header app-card-header-wrap">
-      <h3 class="card-title"><i class="fa-solid fa-chart-column text-primary me-2"></i>{{ t("p.d.week") }}</h3>
-      <div class="ms-auto text-secondary small text-nowrap">{{ t("p.r.sum") }}: <b class="text-body">{{ fmt(d.week_total) }}</b></div>
+      <h3 class="card-title"><i class="fa-solid fa-chart-column text-primary me-2"></i>{{ t("p.d.chart") }}</h3>
+      <div class="ms-auto btn-group btn-group-sm" role="group">
+        {% for p in d.periods %}
+        <a class="btn {{ 'btn-primary' if p == d.period else 'btn-light-soft' }}" href="?p={{ p }}">{{ t("p.d.period." ~ p) }}</a>
+        {% endfor %}
+      </div>
     </div>
     <div class="card-body d-flex flex-column">
       <div class="app-bars">
         {% for b in d.bars %}
-        <div class="app-bar{% if b.is_today %} is-today{% endif %}"
-          title="{{ b.day.isoformat() }} · {{ fmt(b.total) }} · {{ t('p.d.invoices_n', n=b.count) }}">
-          <div class="app-bar-fill" style="height: {{ [b.height, 2] | max }}%; animation-delay: {{ loop.index0 * 40 }}ms"></div>
-          <div class="app-bar-label">{{ b.day.strftime("%d.%m") }}</div>
+        <div class="app-bar{% if b.is_current %} is-today{% endif %}" title="{{ b.label }} · {{ fmt(b.total) }}">
+          <div class="app-bar-value">{{ fmt(b.total) if b.total else "" }}</div>
+          <div class="app-bar-fill" style="height: {{ [b.height, 2] | max }}%; animation-delay: {{ loop.index0 * 30 }}ms"></div>
+          <div class="app-bar-label">{{ b.label }}</div>
         </div>
         {% endfor %}
       </div>
+    </div>
+  </div>
+</div>
+
+<div class="col-lg-4">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="fa-solid fa-trophy text-primary me-2"></i>{{ t("p.d.top_clients") }}</h3></div>
+    <div class="card-body p-0">
+      {% if d.top_clients %}
+      <table class="table table-sm card-table mb-0">
+        {% for name, total in d.top_clients %}<tr><td class="app-cell-wrap">{{ name }}</td><td class="text-end text-nowrap fw-semibold">{{ fmt(total) }}</td></tr>{% endfor %}
+      </table>
+      {% else %}<div class="app-empty"><i class="fa-solid fa-box-open"></i>{{ t("report.none") }}</div>{% endif %}
+    </div>
+  </div>
+  <div class="card mt-3">
+    <div class="card-header"><h3 class="card-title"><i class="fa-solid fa-apple-whole text-primary me-2"></i>{{ t("p.d.top_products") }}</h3></div>
+    <div class="card-body p-0">
+      {% if d.top_products %}
+      <table class="table table-sm card-table mb-0">
+        {% for name, total in d.top_products %}<tr><td class="app-cell-wrap">{{ name }}</td><td class="text-end text-nowrap fw-semibold">{{ fmt(total) }}</td></tr>{% endfor %}
+      </table>
+      {% else %}<div class="app-empty"><i class="fa-solid fa-box-open"></i>{{ t("report.none") }}</div>{% endif %}
     </div>
   </div>
 </div>
@@ -67,8 +94,10 @@
         ("chart-line", "blue", t("p.reports"), url_for("admin:view-reports"), True),
         ("store", "amber", t("p.clients"), url_for("admin:list", identity="client"), True),
         ("apple-whole", "violet", t("p.products"), url_for("admin:list", identity="product"), True),
-        ("truck", "sky", t("p.couriers"), url_for("admin:list", identity="courier"), True),
         ("file-invoice", "green", t("p.invoices"), url_for("admin:list", identity="sale"), True),
+        ("money-bill-wave", "sky", t("p.payments"), url_for("admin:list", identity="payment"), True),
+        ("hand-holding-dollar", "amber", t("p.debts"), url_for("admin:view-debts"), True),
+        ("scale-unbalanced", "violet", t("p.act"), url_for("admin:view-act"), True),
       ] %}
       {% for icon, tone, label, href, _show in links %}
       <a class="app-quick" href="{{ href }}">
@@ -102,7 +131,7 @@
           {% for s, total in d.recent %}
           <tr>
             <td class="text-nowrap">
-              <a href="{{ url_for('admin:details', identity='sale', pk=s.id) }}" class="fw-semibold">№{{ s.id }}</a>
+              <a href="{{ url_for('admin:details', identity='sale', pk=s.id) }}" class="fw-semibold">№{{ s.number }}</a>
               <div class="d-sm-none text-secondary small">{{ s.sale_date.strftime("%d.%m") }}</div>
             </td>
             <td class="text-secondary text-nowrap d-none d-sm-table-cell">{{ s.sale_date.isoformat() }}</td>

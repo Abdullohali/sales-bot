@@ -1,6 +1,15 @@
 {% extends "sqladmin/layout.html" %}
 {% block content %}
-<div class="row row-cards">
+<div class="col-12">
+  <ul class="nav nav-pills flex-wrap gap-1">
+    {% for k in kinds %}
+    <li class="nav-item"><a class="nav-link {{ 'active' if k == kind }}" href="?r={{ k }}">{{ t("rep.tab." ~ k) }}</a></li>
+    {% endfor %}
+  </ul>
+</div>
+{% if kind == "daily" %}
+
+<div class="col-12"><div class="row row-cards">
   <div class="col-lg-7">
     <div class="card">
       <div class="card-header"><h3 class="card-title"><i class="fa-solid fa-calendar-day text-primary me-2"></i>{{ t("p.r.daily") }}</h3></div>
@@ -47,4 +56,44 @@
     </div>
   </div>
 </div>
+</div>
+<div class="col-lg-5">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title"><i class="fa-solid fa-file-export text-primary me-2"></i>{{ t("rep.1c") }}</h3></div>
+    <div class="card-body">
+      <form method="get" action="{{ url_for('admin:view-export_1c') }}" class="row g-2">
+        <div class="col-6"><input type="date" name="from" value="{{ d_from }}" class="form-control"></div>
+        <div class="col-6"><input type="date" name="to" value="{{ d_to }}" class="form-control"></div>
+        <div class="col-12"><button class="btn btn-light-soft" type="submit"><i class="fa-solid fa-download me-2"></i>{{ t("p.r.download") }}</button></div>
+      </form>
+      <p class="text-secondary small mt-2 mb-0">{{ t("rep.1c_note") }}</p>
+    </div>
+  </div>
+</div>
+{% else %}
+<div class="col-12">
+  <form method="get" class="card"><div class="card-body row g-2 align-items-end">
+    <input type="hidden" name="r" value="{{ kind }}">
+    <div class="col-6 col-md-2"><label class="form-label">{{ t("p.r.from") }}</label><input type="date" name="from" value="{{ d_from }}" class="form-control"></div>
+    <div class="col-6 col-md-2"><label class="form-label">{{ t("p.r.to") }}</label><input type="date" name="to" value="{{ d_to }}" class="form-control"></div>
+    <div class="col-md-2"><label class="form-label">{{ t("p.f.client") }}</label><select name="client" class="form-select"><option value="">{{ t("p.all") }}</option>{% for c in clients %}<option value="{{ c.id }}" {% if f.client_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label">{{ t("p.f.product") }}</label><select name="product" class="form-select"><option value="">{{ t("p.all") }}</option>{% for p in products %}<option value="{{ p.id }}" {% if f.product_id == p.id %}selected{% endif %}>{{ p.title }}</option>{% endfor %}</select></div>
+    <div class="col-md-2"><label class="form-label">{{ t("p.f.courier") }}</label><select name="courier" class="form-select"><option value="">{{ t("p.all") }}</option>{% for c in couriers %}<option value="{{ c.tg_id }}" {% if f.courier_id == c.tg_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+    {% if kind == "periods" %}<div class="col-md-2"><label class="form-label">{{ t("rep.group") }}</label><select name="group" class="form-select"><option value="day">{{ t("rep.group.day") }}</option><option value="month" {% if f.group == "month" %}selected{% endif %}>{{ t("rep.group.month") }}</option></select></div>{% endif %}
+    <div class="col-auto"><button class="btn btn-primary" type="submit"><i class="fa-solid fa-magnifying-glass me-2"></i>{{ t("p.r.show") }}</button></div>
+    <div class="col-auto"><button class="btn btn-success" type="submit" name="xlsx" value="1"><i class="fa-solid fa-file-excel me-2"></i>Excel</button></div>
+  </div></form>
+</div>
+<div class="col-12"><div class="card">
+  <div class="card-header"><h3 class="card-title">{{ table.title }}</h3></div>
+  {% if table.rows %}
+  <div class="table-responsive app-table-scroll"><table class="table table-sm table-vcenter card-table mb-0 app-num-table">
+    <thead><tr>{% for h, k in table.columns %}<th class="{{ 'text-end' if k in ('money','qty','int') }}">{{ h }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in table.rows %}<tr>{% for v in row %}{% set k = table.columns[loop.index0][1] %}<td class="{{ 'text-end text-nowrap' if k in ('money','qty','int') }}">{{ cell(v, k) }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    {% if table.totals %}<tfoot><tr class="fw-bold">{% for v in table.totals %}{% set k = table.columns[loop.index0][1] %}<td class="{{ 'text-end text-nowrap' if k in ('money','qty','int') }}">{{ cell(v, k) }}</td>{% endfor %}</tr></tfoot>{% endif %}
+  </table></div>
+  {% else %}<div class="app-empty"><i class="fa-solid fa-box-open"></i>{{ t("report.none") }}</div>{% endif %}
+  {% if table.note %}<div class="card-footer text-secondary small">{{ table.note }}</div>{% endif %}
+</div></div>
+{% endif %}
 {% endblock %}

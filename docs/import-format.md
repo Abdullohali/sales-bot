@@ -57,9 +57,13 @@ Excel uzun raqamlarni buzishi mumkin. Masalan, 17 xonali `00702001001000001` qiy
 | Ustun | Majburiy | Tanilgan sarlavhalar | Izoh |
 |---|---|---|---|
 | Nomi | **ha** | `Nomi`, `Nom`, `Mahsulot` · `Название`, `Наименование`, `Товар` · `Name`, `Product` | Mahsulot nomi |
-| Oʻlchov birligi | yoʻq | `Oʻlchov birligi`, `Birlik` · `Ед. изм.`, `Ед.`, `Единица` · `Unit` | Boʻsh boʻlsa: `кг` |
-| MXIK | yoʻq | `MXIK`, `IKPU` · `ИКПУ` · `IKPU` | 17 ta raqam. Boshqacha boʻlsa ham saqlanadi, lekin ogohlantirish bilan |
-| Birlik kodi | yoʻq | `Birlik kodi`, `Kod` · `Код ед. изм.`, `Код ед.` · `Unit code`, `Code` | Soliq tizimidagi oʻlchov birligi kodi |
+| Oʻlchov birligi | yoʻq | `Oʻlchov birligi`, `Birlik` · `Ед. изм.`, `Ед.`, `Единица` · `Unit` | Boʻsh boʻlsa: `кг`. `kg` va `кг` — bitta birlik. Birliklar maʼlumotnomasidan olinadi (yangi boʻlsa qoʻshiladi) |
+| MXIK | **ha*** | `MXIK`, `IKPU` · `ИКПУ` · `IKPU` | Aniq 17 ta raqam, `00000000000000000` taqiqlangan. Notoʻgʻri boʻlsa qator oʻtkazib yuboriladi |
+| Birlik kodi | yoʻq | `Birlik kodi`, `Kod` · `Код ед. изм.`, `Код ед.` · `Unit code`, `Code` | Didoxdagi birlik kodi. Birlikka yoziladi va shu birlikdagi barcha mahsulotlarga qoʻyiladi |
+| Nav / kalibr | yoʻq | `Nav` · `Сорт`, `Калибр` · `Grade` | Bir mahsulotni turli narxda ajratish uchun |
+| QQS stavkasi | yoʻq | `QQS` · `НДС`, `Ставка НДС` · `VAT` | `12`, `0` yoki `QQSsiz` / `без НДС`. Boʻsh boʻlsa: 12 |
+
+\* `.env` da `REQUIRE_COMPLETE_DIRECTORY=true` boʻlganda (standart: `false`, maʼlumotnomalar toʻldirilguncha). Faqat MXIK va birlik kodi toʻldirilgan mahsulot botda tanlanadi.
 
 **Qanday solishtiriladi:**
 - **Nomi boʻyicha** (katta-kichik harf farqsiz).
@@ -80,12 +84,13 @@ Misol:
 |---|---|---|---|
 | Mijoz | **ha** | `Mijoz`, `Mijoz nomi`, `Xaridor` · `Клиент`, `Название клиента`, `Покупатель` · `Client`, `Client name`, `Customer` | Mijoz nomi, botdagi roʻyxatda shunday koʻrinadi |
 | STIR | yoʻq | `STIR`, `JShShIR` · `ИНН`, `ПИНФЛ` · `INN`, `TIN`, `PINFL` | 9 ta raqam (tashkilot) yoki 14 ta raqam (jismoniy shaxs JShShIRi). Boʻsh joy va chiziqchalar olib tashlanadi. Notoʻgʻri boʻlsa qator oʻtkazib yuboriladi. Nakladnoyda xaridor yonida chiqadi |
+| Rasmiy nomi, Manzil, Hisob raqami, MFO, Bank, QQS reg. kodi, Direktor, Telefon | yoʻq | `Наименование`, `Адрес`, `Р/с`, `МФО`, `Банк`, `Директор`, `Телефон` va hokazo | ESF uchun rekvizitlar. STIR, rasmiy nom, manzil, hisob raqami, MFO va bank toʻldirilmagan mijoz botda tanlanmaydi |
 
 **Qanday solishtiriladi:**
 - **Nomi boʻyicha** (katta-kichik harf farqsiz): «Kafe Bahor» va «kafe bahor» bitta mijoz hisoblanadi.
 - **Mavjud mijoz:** takrorlanmaydi. Faylda STIR toʻldirilgan va bazadagidan farq qilsa — STIR yangilanadi («yangilangan»), aks holda «oʻzgarishsiz».
 - **Boʻsh STIR** bazadagi STIRni oʻchirmaydi.
-- Bir xil STIR bir nechta mijozda boʻlishi mumkin (masalan, bitta tashkilotning filiallari).
+- **Bitta STIR — bitta mijoz.** Boshqa mijozda bor STIR bilan qator oʻtkazib yuboriladi. Filiallar mijozning «Yetkazish manzillari» sifatida qoʻshiladi.
 - **Yashirilgan mijoz:** yana faol boʻladi.
 
 Misol:
@@ -96,7 +101,19 @@ Misol:
 | «Navroʻz» restorani | |
 | Makro Chilonzor | 30512345678901 |
 
-## 3. Kuryerlar
+## 3. Kun narxlari
+
+«Kun narxlari» roʻyxatidagi «Fayldan yuklash» tugmasi. Bir qator — bir mahsulot narxi.
+
+| Ustun | Majburiy | Tanilgan sarlavhalar | Izoh |
+|---|---|---|---|
+| Nomi | **ha** | `Nomi`, `Mahsulot` · `Товар`, `Название` · `Product` | Mahsulotlar roʻyxatidagi nom bilan bir xil |
+| QQSsiz narx | **ha** | `Narx` · `Цена` · `Price` | Musbat son |
+| Sana | yoʻq | `Sana` · `Дата` · `Date` | `YYYY-OO-KK` yoki `KK.OO.YYYY`. Boʻsh boʻlsa — bugun |
+
+Narx keyingi oʻzgarishgacha amal qiladi; bot uni kuryerga maslahat sifatida koʻrsatadi. Saqlangan yuk xatlari qayta hisoblanmaydi.
+
+## 4. Kuryerlar
 
 | Ustun | Majburiy | Tanilgan sarlavhalar | Izoh |
 |---|---|---|---|

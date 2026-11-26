@@ -1,0 +1,34 @@
+{% extends "_page.html" %}
+{% block page %}
+<div class="col-12">
+  <form method="get" class="card"><div class="card-body row g-2 align-items-end">
+    <div class="col-auto"><label class="form-label">{{ t("debt.on") }}</label><input type="date" name="on" value="{{ on }}" class="form-control"></div>
+    {% if client %}<input type="hidden" name="client" value="{{ client.id }}">{% endif %}
+    <div class="col-auto"><button class="btn btn-primary" type="submit">{{ t("p.r.show") }}</button></div>
+    <div class="col-auto"><button class="btn btn-success" name="xlsx" value="1" type="submit"><i class="fa-solid fa-file-excel me-2"></i>Excel</button></div>
+    {% if client %}<div class="col-auto"><a class="btn btn-light-soft" href="?on={{ on }}">{{ t("debt.all_clients") }}</a></div>{% endif %}
+    <div class="col text-end">{{ t("debt.total") }}: <b>{{ fmt(total) }}</b> · {{ t("debt.col.overdue") }}: <b class="text-danger">{{ fmt(overdue) }}</b></div>
+  </div></form>
+</div>
+<div class="col-12"><div class="card">
+  {% if rows %}
+  <div class="table-responsive"><table class="table table-sm table-vcenter card-table mb-0 app-num-table">
+    <thead><tr><th>{{ t("col.client") }}</th><th class="text-end">{{ t("debt.col.shipped") }}</th><th class="text-end">{{ t("debt.col.paid") }}</th><th class="text-end">{{ t("debt.col.debt") }}</th><th class="text-end">{{ t("debt.col.overdue") }}</th><th class="text-end">{{ t("debt.col.days") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr><td><a href="?on={{ on }}&client={{ r.client_id }}">{{ r.client }}</a></td>
+      <td class="text-end">{{ fmt(r.opening + r.shipped - r.returned) }}</td><td class="text-end">{{ fmt(r.paid) }}</td>
+      <td class="text-end fw-semibold">{{ fmt(r.debt) }}</td><td class="text-end {{ 'text-danger' if r.overdue > 0 }}">{{ fmt(r.overdue) }}</td><td class="text-end">{{ r.overdue_days or "" }}</td></tr>
+    {% if client %}
+      {% for d in r.unpaid %}
+      <tr class="text-secondary small"><td class="ps-4">{% if d.sale_id %}№{{ d.number }}{% else %}{{ t("p.f.opening") }}{% endif %} · {{ d.day.isoformat() }}</td>
+        <td class="text-end">{{ fmt(d.amount) }}</td><td class="text-end">{{ fmt(d.paid) }}</td><td class="text-end">{{ fmt(d.unpaid) }}</td><td colspan="2"></td></tr>
+      {% endfor %}
+    {% endif %}
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<div class="app-empty"><i class="fa-solid fa-face-smile"></i>{{ t("debt.none") }}</div>{% endif %}
+  <div class="card-footer text-secondary small">{{ t("debt.note") }}</div>
+</div></div>
+{% endblock %}

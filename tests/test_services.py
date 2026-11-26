@@ -1,6 +1,7 @@
 from datetime import date
 from decimal import Decimal as D
 from io import BytesIO
+from types import SimpleNamespace
 
 import pytest
 from openpyxl import load_workbook
@@ -134,6 +135,8 @@ async def test_courier_report_only_own_sales(session):
 
 # ---------- Excel ----------
 
+COMPANY = SimpleNamespace(name="ООО Тест", inn="123456789")
+
 
 async def test_invoice_xlsx_contents(session):
     c1, _, tomato, cucumber, courier = await _setup(session)
@@ -146,19 +149,23 @@ async def test_invoice_xlsx_contents(session):
             build_item(cucumber, D("12.5"), D("8500"), NO_VAT, D("12")),
         ],
     )
-    ws = load_workbook(BytesIO(build_invoice_xlsx(sale, "ООО Тест", "123456789"))).active
-    assert ws["A1"].value == f"НАКЛАДНАЯ № {sale.id} от 2026-11-12"
+    ws = load_workbook(BytesIO(build_invoice_xlsx(sale, COMPANY))).active
+    assert ws["A1"].value == f"НАКЛАДНАЯ № {sale.number} от 2026-11-12"
     assert "ИНН 123456789" in ws["A3"].value
-    assert ws["A4"].value == "Покупатель: Ресторан А"
-    header = [c.value for c in ws[8]]
-    assert header == ["№", "Товар", "ИКПУ", "Ед.", "Кол-во", "Цена без НДС", "Сумма без НДС", "НДС 12%", "Сумма с НДС"]
-    assert ws["C9"].value == "12345678901234567" and ws["C9"].number_format == "@"
+    assert ws["A5"].value == "Покупатель: Ресторан А"
+    header = [c.value for c in ws[12]]
+    assert header == [
+        "№", "Товар", "ИКПУ", "Ед.", "Код ед.", "Кол-во", "Цена", "Цена без НДС", "Сумма без НДС", "Ставка НДС",
+        "Сумма НДС", "Сумма с НДС", "Происхождение",
+    ]  # fmt: skip
+    assert ws["C13"].value == "12345678901234567" and ws["C13"].number_format == "@"
+    assert ws["M13"].value == "Купля-продажа"
     # totals row equals manual calculation: 25*10000 (with VAT) + 12.5*8500*1.12
-    total_row = 11
+    total_row = 15
     assert ws.cell(row=total_row, column=2).value == "ИТОГО"
     manual_total = D("250000") + D("12.5") * D("8500") * D("1.12")
-    assert D(str(ws.cell(row=total_row, column=9).value)) == manual_total
-    ex, vat = ws.cell(row=total_row, column=7).value, ws.cell(row=total_row, column=8).value
+    assert D(str(ws.cell(row=total_row, column=12).value)) == manual_total
+    ex, vat = ws.cell(row=total_row, column=9).value, ws.cell(row=total_row, column=11).value
     assert D(str(ex)) + D(str(vat)) == manual_total
 
 
@@ -180,8 +187,8 @@ async def test_client_inn_in_invoice_and_export(session):
     c1, _, tomato, _, courier = await _setup(session)
     await catalog.add_client(session, c1.name, "123 456 789")  # existing client: INN is set
     sale = await _sale(session, c1, courier, [build_item(tomato, D("1"), D("100"), NO_VAT, D("12"))])
-    ws = load_workbook(BytesIO(build_invoice_xlsx(sale, "ООО Тест", ""))).active
-    assert ws["A4"].value == "Покупатель: Ресторан А, ИНН 123456789"
+    ws = load_workbook(BytesIO(build_invoice_xlsx(sale, SimpleNamespace(name="ООО Тест", inn=None)))).active
+    assert ws["A5"].value == "Покупатель: Ресторан А, ИНН 123456789"
     ws = load_workbook(BytesIO(build_sales_export(await list_sales(session, DAY)))).active
     assert ws["C1"].value == "Клиент" and ws["D1"].value == "ИНН клиента"
     assert ws["D2"].value == "123456789" and ws["D2"].number_format == "@"
@@ -209,15 +216,18 @@ async def test_add_client_inn_rules(session):
     with pytest.raises(catalog.InvalidInn):
         await catalog.add_client(session, "Beta", "12")
     assert (await catalog.list_page(session, catalog.Client))[1] == 1  # nothing saved
-    await catalog.add_client(session, "Gamma", "123456789")  # branches may share an INN
+    with pytest.raises(catalog.InnTaken):  # one INN = one client; branches are delivery points
+        await catalog.add_client(session, "Gamma", "123456789")
+    await catalog.add_client(session, "Gamma", "987654321")
     rows, total = await catalog.list_page(session, catalog.Client, search="456 78")
-    assert total == 2 and [r.name for r in rows] == ["Alpha", "Gamma"]
+    assert total == 1 and [r.name for r in rows] == ["Alpha"]
 
 
 async def test_template_and_import_roundtrip(session):
     rows, errors = parse_products_xlsx(build_products_template())
     assert errors == []
-    assert rows == [{"name": "Помидоры", "unit": "кг", "ikpu": "00000000000000000", "unit_code": None}]
+    # the sample has no IKPU: 00000000000000000 is forbidden (TZ §2.1), the accountant types the real one
+    assert rows == [{"name": "Помидоры", "unit": "кг", "ikpu": None, "unit_code": None, "sort": None, "vat_kind": "12"}]
     ws = load_workbook(BytesIO(build_products_template())).active
     assert ws["C2"].number_format == "@" and ws["D500"].number_format == "@"
 

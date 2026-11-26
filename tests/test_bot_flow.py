@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from app.bot import keyboards
 from app.bot.handlers import admin, common, fallback, sale
-from app.bot.keyboards import DraftCB, ModeCB, PickCB
+from app.bot.keyboards import DraftCB, PickCB, SchemeCB
 from app.bot.setup import create_dispatcher
 from app.config import get_settings
 from app.db.models import Sale
@@ -143,28 +143,30 @@ async def test_full_sale_flow_with_vat_mode(h, session):
 
     out = await h.click(COURIER, client_cb)
     product_msg = [c for c in out if isinstance(c, SendMessage)][0]
+    assert "Схема НДС: [+НДС]" in product_msg.text  # default scheme of the client
     product_cb = product_msg.reply_markup.inline_keyboard[0][0].callback_data
 
+    out = await h.click(COURIER, SchemeCB().pack())  # switch to [НДС вкл.] before the first line
+    assert "[НДС вкл.]" in texts(out)
     await h.click(COURIER, product_cb)
     out = await h.text(COURIER, "0")
     assert "положительное" in texts(out)
     out = await h.text(COURIER, "25")
-    assert "без НДС" in texts(out)
+    assert "С НДС" in texts(out)
 
-    await h.click(COURIER, ModeCB().pack())  # switch to "price with VAT"
     out = await h.text(COURIER, "11 200")
     draft = texts(out)
-    assert "введено с НДС: 11 200" in draft
+    assert "25 кг × 11 200 (в т.ч. НДС 12%) = 280 000" in draft
     assert "Итого: 280 000" in draft
 
     out = await h.click(COURIER, DraftCB(action="finish").pack())
-    docs = [c for c in out if isinstance(c, SendDocument)]
+    docs = [c for c in out if isinstance(c, SendDocument) and c.document.filename.endswith(".xlsx")]
     assert sorted(d.chat_id for d in docs) == sorted([COURIER, ADMIN])  # courier + every admin
     assert docs[0].document.filename == "nakladnaya_1.xlsx"
 
     sale = (await session.scalars(select(Sale))).one()
     await session.refresh(sale, ["items"])
-    assert sale.courier_id == COURIER
+    assert sale.courier_id == COURIER and sale.vat_scheme == "incl" and sale.number == 1
     assert sale.items[0].price_ex_vat == D("10000")
     assert sale.items[0].entered_mode == "with_vat"
     assert sale_totals(sale).total == D("280000.00")
@@ -188,13 +190,19 @@ async def test_undo_and_cannot_finish_empty(h):
 
 
 async def test_admin_can_sell_and_delete(h, session):
-    await h.text(ADMIN, BTN_NEW_SALE)
+    out = await h.text(ADMIN, BTN_NEW_SALE)
+    assert "доставщика" in texts(out)  # an admin records the shipment for a real courier (TZ §5.4)
+    assert out[0].reply_markup.inline_keyboard[0][0].text == "Али"
+    await h.click(ADMIN, PickCB(kind="k", id=COURIER).pack())
     await h.click(ADMIN, PickCB(kind="c", id=1).pack())
     await h.click(ADMIN, PickCB(kind="p", id=1).pack())
     await h.text(ADMIN, "2")
     await h.text(ADMIN, "500")
     out = await h.click(ADMIN, DraftCB(action="finish").pack())
-    assert len([c for c in out if isinstance(c, SendDocument)]) == 1  # admin is both seller and recipient
+    xlsx = [c.chat_id for c in out if isinstance(c, SendDocument) and c.document.filename.endswith(".xlsx")]
+    assert sorted(xlsx) == sorted([ADMIN, COURIER])  # admin once (seller and recipient) + the courier
+    sale = (await session.scalars(select(Sale))).one()
+    assert sale.courier_id == COURIER and sale.created_by == f"tg:{ADMIN}"
 
     out = await h.text(ADMIN, "/report")
     assert "накладных: 1" in texts(out)

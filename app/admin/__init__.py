@@ -8,10 +8,12 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 
-from app.admin.auth import AdminAuth, is_admin
+from app.admin.auth import AdminAuth, can_write, is_admin
 from app.admin.dashboard import dashboard_data
+from app.admin.finance import ActView, BankImportView, DebtsView, ReportsView
 from app.admin.i18n import install_locales, lazy, panel_lang, pt
-from app.admin.pages import ImportView, ReportsView
+from app.admin.invoices import DocumentPages, PeriodsView
+from app.admin.pages import ImportView
 from app.admin.views import ALL_VIEWS
 from app.i18n import LANG_NAMES
 from app.services.formatting import fmt_money
@@ -33,7 +35,7 @@ class PanelAdmin(Admin):
     @login_required
     async def index(self, request: Request) -> Response:
         async with self._dashboard_sessions() as session:
-            data = await dashboard_data(session)
+            data = await dashboard_data(session, request.query_params.get("p", "7"))
         return await self.templates.TemplateResponse(request, "sqladmin/index.html", {"d": data, "fmt": fmt_money})
 
 
@@ -55,10 +57,26 @@ def setup_admin(app: FastAPI, engine: AsyncEngine, secret_key: str) -> Admin:
     app.mount(ASSETS_URL, StaticFiles(directory=STATIC_DIR), name="admin-assets")
     # our own texts in templates: {{ t("p.r.daily") }}
     admin.templates.env.globals.update(
-        t=pt, panel_lang=panel_lang, lang_names=LANG_NAMES, is_admin=is_admin, theme_version=_theme_version()
+        t=pt,
+        panel_lang=panel_lang,
+        lang_names=LANG_NAMES,
+        is_admin=is_admin,
+        can_write=can_write,
+        theme_version=_theme_version(),
     )
     for view in ALL_VIEWS:
         admin.add_view(view)
-    admin.add_base_view(ReportsView)
-    admin.add_base_view(ImportView)
+    # our own pages; a base view's menu link goes to the identity of its last exposed route,
+    # so the main route of each page is set explicitly
+    for view, main in (
+        (ReportsView, "reports"),
+        (DebtsView, "debts"),
+        (ActView, "act"),
+        (BankImportView, "bank_import"),
+        (PeriodsView, "periods"),
+        (DocumentPages, "invoice_edit"),
+        (ImportView, "import_file"),
+    ):
+        admin.add_base_view(view)
+        view.identity = main
     return admin

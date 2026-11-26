@@ -11,6 +11,8 @@ The rules for users are in docs/import-format.md — keep it in sync with SCHEMA
 import csv
 import io
 from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
 from openpyxl import Workbook, load_workbook
@@ -18,9 +20,9 @@ from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
 from app.i18n import CATALOGS, t
-from app.services.catalog import InvalidInn, normalize_inn
+from app.services.catalog import InvalidInn, ikpu_valid, normalize_inn, strict
 
-KINDS = ("products", "clients", "couriers")
+KINDS = ("products", "clients", "couriers", "prices")
 MAX_ROWS = 5000
 MAX_BYTES = 10 * 1024 * 1024
 TEXT_FMT = "@"
@@ -41,10 +43,25 @@ SCHEMAS: dict[str, list[Column]] = {
         Column("unit", "tpl.unit", width=16),
         Column("ikpu", "tpl.ikpu", text=True, width=22),
         Column("unit_code", "tpl.unit_code", text=True, width=14),
+        Column("sort", "tpl.sort", width=16),
+        Column("vat_kind", "tpl.vat_kind", width=12),
     ],
     "clients": [
         Column("name", "tpl.client_name", required=True, width=40),
         Column("inn", "tpl.inn", text=True, width=18),
+        Column("legal_name", "tpl.legal_name", width=40),
+        Column("address", "tpl.address", width=40),
+        Column("bank_account", "tpl.bank_account", text=True, width=24),
+        Column("mfo", "tpl.mfo", text=True, width=10),
+        Column("bank_name", "tpl.bank_name", width=30),
+        Column("vat_reg_code", "tpl.vat_reg_code", text=True, width=16),
+        Column("director", "tpl.director", width=28),
+        Column("phone", "tpl.phone", text=True, width=18),
+    ],
+    "prices": [
+        Column("name", "tpl.name", required=True, width=32),
+        Column("price", "tpl.price", required=True, width=14),
+        Column("day", "tpl.day", width=14),
     ],
     "couriers": [
         Column("tg_id", "tpl.tg_id", required=True, text=True, width=18),
@@ -63,6 +80,8 @@ ALIASES: dict[str, dict[str, str]] = {
         "икпу": "ikpu", "mxik": "ikpu", "ikpu": "ikpu",
         "код ед.изм.": "unit_code", "код ед.": "unit_code", "код единицы": "unit_code", "kod": "unit_code",
         "code": "unit_code",
+        "сорт": "sort", "калибр": "sort", "сорт / калибр": "sort", "nav": "sort", "grade": "sort",
+        "ндс": "vat_kind", "ставка ндс": "vat_kind", "qqs": "vat_kind", "vat": "vat_kind", "vat rate": "vat_kind",
     },
     "clients": {
         "клиент": "name", "название клиента": "name", "клиенты": "name", "покупатель": "name",
@@ -70,6 +89,15 @@ ALIASES: dict[str, dict[str, str]] = {
         "client": "name", "client name": "name", "clients": "name", "customer": "name",
         "stir": "inn", "inn": "inn", "инн": "inn", "tin": "inn", "jshshir": "inn", "pinfl": "inn", "пинфл": "inn",
         "stir/jshshir": "inn", "инн/пинфл": "inn", "inn/pinfl": "inn", "tin/pinfl": "inn",
+        "наименование": "legal_name", "юр. название": "legal_name", "полное название": "legal_name",
+        "адрес": "address", "manzil": "address", "р/с": "bank_account", "расчётный счёт": "bank_account",
+        "расчетный счет": "bank_account", "hisob raqam": "bank_account", "мфо": "mfo", "mfo": "mfo",
+        "банк": "bank_name", "bank": "bank_name", "директор": "director", "rahbar": "director",
+        "телефон": "phone", "telefon": "phone",
+    },
+    "prices": {
+        "товар": "name", "название": "name", "mahsulot": "name", "product": "name",
+        "цена": "price", "narx": "price", "дата": "day", "sana": "day", "date": "day",
     },
     "couriers": {
         "telegram id": "tg_id", "telegram": "tg_id", "tg id": "tg_id", "tg_id": "tg_id", "id": "tg_id",
@@ -96,10 +124,58 @@ HEADERS = {kind: _header_map(kind) for kind in KINDS}
 
 def _examples(kind: str, lang: str | None) -> list[list[str]]:
     if kind == "products":
-        return [[t(lang, "tpl.sample_name"), t(lang, "tpl.sample_unit"), "00000000000000000", ""]]
+        return [[t(lang, "tpl.sample_name"), t(lang, "tpl.sample_unit"), "", "", "", "12"]]
     if kind == "clients":
-        return [[t(lang, "tpl.sample_client"), "123456789"]]
+        return [[t(lang, "tpl.sample_client"), "123456789", "", "", "", "", "", "", "", ""]]
+    if kind == "prices":
+        return [[t(lang, "tpl.sample_name"), "45000", ""]]
     return [["123456789", t(lang, "tpl.sample_courier")]]
+
+
+VAT_KIND_WORDS = {
+    "12": "12", "12%": "12", "0": "0", "0%": "0",
+    "none": "none", "без ндс": "none", "без": "none", "qqssiz": "none", "qqs siz": "none", "no vat": "none",
+    "without vat": "none", "-": "none",
+}  # fmt: skip
+
+
+def parse_vat_kind(raw) -> str | None:
+    """'12%' -> '12', 'без НДС' -> 'none'; None if empty; ValueError if unknown."""
+    if raw is None or str(raw).strip() == "":
+        return None
+    v = str(raw).strip().lower()
+    if v.endswith(".0"):
+        v = v[:-2]
+    if v not in VAT_KIND_WORDS:
+        raise ValueError(v)
+    return VAT_KIND_WORDS[v]
+
+
+def parse_money(raw) -> Decimal | None:
+    if raw is None:
+        return None
+    s = str(raw).replace(" ", "").replace("\u00a0", "").replace(",", ".")
+    try:
+        v = Decimal(s)
+    except InvalidOperation:
+        return None
+    return v if v > 0 else None
+
+
+def parse_day(raw) -> date | None:
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, datetime):
+        return raw.date()
+    if isinstance(raw, date):
+        return raw
+    s = str(raw).strip()
+    for fmt in ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(s, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError(s)
 
 
 def template_filename(kind: str, lang: str | None = None) -> str:
@@ -208,7 +284,7 @@ def _recognised(kind: str, mapping: dict[int, str]) -> bool:
 def detect_kind(header: tuple) -> str | None:
     """Which directory a file is for, judging by its header. Couriers have a Telegram ID column,
     clients a client column; product headers ("Name", "Unit", ...) are checked last."""
-    for kind in ("couriers", "clients", "products"):
+    for kind in ("couriers", "clients", "prices", "products"):
         if _recognised(kind, _map_header(kind, header)):
             return kind
     return None
@@ -262,6 +338,28 @@ def parse(kind: str, data: bytes, filename: str = "", lang: str | None = None) -
                 errors.append(t(lang, "xl.row_bad_inn", n=line_no, v=rec["inn"]))
                 continue
 
+        if kind == "products":
+            try:
+                rec["vat_kind"] = parse_vat_kind(rec.get("vat_kind"))
+            except ValueError:
+                errors.append(t(lang, "xl.row_bad_vat", n=line_no, v=rec["vat_kind"]))
+                continue
+            if strict() and not ikpu_valid(rec.get("ikpu")):
+                errors.append(t(lang, "xl.row_bad_ikpu", n=line_no, v=rec.get("ikpu") or ""))
+                continue
+        if kind == "prices":
+            raw_price = raw[next(i for i, f in mapping.items() if f == "price")]
+            price = parse_money(raw_price)
+            if price is None:
+                errors.append(t(lang, "xl.row_bad_price", n=line_no, v=rec["price"]))
+                continue
+            day_idx = next((i for i, f in mapping.items() if f == "day"), None)
+            try:
+                rec["day"] = parse_day(raw[day_idx] if day_idx is not None and day_idx < len(raw) else None)
+            except ValueError:
+                errors.append(t(lang, "xl.row_bad_date", n=line_no, v=rec.get("day")))
+                continue
+            rec["price"] = price
         if kind == "couriers":
             tg_id = rec["tg_id"].replace(" ", "")
             if not tg_id.isdigit() or len(tg_id) > 15:
@@ -270,7 +368,7 @@ def parse(kind: str, data: bytes, filename: str = "", lang: str | None = None) -
             rec["tg_id"] = tg_id
             key = tg_id
         else:
-            key = rec["name"].lower()
+            key = rec["name"].lower() + (f"|{rec.get('day')}" if kind == "prices" else "")
         if key in seen:
             errors.append(t(lang, "xl.row_duplicate", n=line_no, v=rec.get("name") or key))
             continue

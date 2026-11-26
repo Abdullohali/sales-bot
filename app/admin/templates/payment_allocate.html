@@ -1,0 +1,26 @@
+{% extends "_page.html" %}
+{% block page_actions %}<a class="btn btn-light-soft" href="{{ url_for('admin:details', identity='payment', pk=payment.id) }}"><i class="fa-solid fa-arrow-left me-1"></i>{{ t("p.inv.back") }}</a>{% endblock %}
+{% block page %}
+<div class="col-12">
+<form method="post" class="card">
+  <div class="card-body">
+    <p>{{ payment.client.name }} · {{ payment.date.isoformat() }} · <b>{{ fmt(payment.amount) }}</b>{% if payment.manual %} · <span class="badge bg-info-lt">{{ t("p.f.manual") }}</span>{% endif %}</p>
+    <div class="table-responsive"><table class="table table-sm app-lines">
+      <thead><tr><th>{{ t("p.pay.doc") }}</th><th>{{ t("p.f.date") }}</th><th class="text-end">{{ t("p.pay.amount_doc") }}</th><th class="text-end">{{ t("p.pay.can") }}</th><th>{{ t("p.pay.share") }}</th></tr></thead>
+      <tbody>
+      {% for d, own, cap in rows %}
+      <tr><td>{% if d.sale_id %}№{{ d.number }}{% else %}{{ t("p.f.opening") }}{% endif %}</td><td>{{ d.day.isoformat() }}</td>
+        <td class="text-end">{{ fmt(d.amount) }}</td><td class="text-end">{{ fmt(cap) }}</td>
+        <td><input name="doc_{{ d.sale_id or 'opening' }}" class="form-control form-control-sm" value="{{ own.normalize() if own else '' }}" inputmode="decimal"></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="text-secondary small mb-0">{{ t("p.pay.note") }}</p>
+  </div>
+  <div class="card-footer d-flex justify-content-between">
+    <button class="btn btn-light-soft" name="auto" value="1" type="submit">{{ t("p.pay.auto") }}</button>
+    <button class="btn btn-primary" type="submit">{{ t("p.pay.save") }}</button>
+  </div>
+</form>
+</div>
+{% endblock %}

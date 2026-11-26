@@ -14,7 +14,7 @@ from app.services import catalog, importer
 from app.services.clock import parse_date, today_local
 from app.services.excel import build_sales_export, export_filename
 from app.services.reports import daily_report, render_report, render_sales_list
-from app.services.sales import get_sale, list_sales, soft_delete_sale
+from app.services.sales import get_sale_by_number, list_sales, soft_delete_sale
 
 router = Router(name="admin")
 router.message.filter(RoleFilter("admin"))
@@ -37,6 +37,9 @@ async def addclient(msg: Message, command: CommandObject, session: AsyncSession,
         client, created = await catalog.add_client(session, name, inn)
     except catalog.InvalidInn as e:
         await msg.answer(t(lang, "client.bad_inn", inn=str(e)))
+        return
+    except catalog.InnTaken as e:
+        await msg.answer(t(lang, "p.err.inn_taken", name=e.other))
         return
     text = t(lang, "client.added" if created else "client.exists", name=client.name)
     if client.inn:
@@ -77,7 +80,11 @@ async def addproduct(msg: Message, command: CommandObject, session: AsyncSession
         await msg.answer(t(lang, "fmt.addproduct"))
         return
     parts += [""] * (4 - len(parts))
-    res = await catalog.upsert_product(session, *parts[:4], lang=lang)
+    try:
+        res = await catalog.upsert_product(session, *parts[:4], lang=lang)
+    except catalog.InvalidIkpu as e:
+        await msg.answer(t(lang, "p.err.bad_ikpu") + f" ({e})")
+        return
     p = res.product
     text = (
         t(lang, "product.added" if res.created else "product.updated", name=p.name)
@@ -229,24 +236,23 @@ async def invoice(
     if not arg.isdigit():
         await msg.answer(t(lang, "fmt.invoice"))
         return
-    sale = await get_sale(session, int(arg))
+    sale = await get_sale_by_number(session, int(arg))
     if sale is None:
         await msg.answer(t(lang, "invoice.not_found"))
         return
-    await send_invoice(bot, sale, settings, [msg.chat.id], {msg.chat.id: lang})
+    await send_invoice(bot, sale, settings, [msg.chat.id], {msg.chat.id: lang}, session=session)
 
 
 @router.message(Command("delsale"))
 async def delsale(msg: Message, command: CommandObject, session: AsyncSession, lang: str) -> None:
-    arg = _arg(command).lstrip("№")
+    arg, _, reason = _arg(command).lstrip("№").partition(" ")
     if not arg.isdigit():
         await msg.answer(t(lang, "fmt.delsale"))
         return
-    status = await soft_delete_sale(session, int(arg), by=f"tg:{msg.from_user.id}")
-    await msg.answer(
-        {
-            "ok": t(lang, "delsale.ok", id=arg),
-            "not_found": t(lang, "invoice.not_found"),
-            "already": t(lang, "delsale.already", id=arg),
-        }[status]
-    )
+    sale = await get_sale_by_number(session, int(arg))
+    if sale is None:
+        await msg.answer(t(lang, "invoice.not_found"))
+        return
+    status = await soft_delete_sale(session, sale.id, by=f"tg:{msg.from_user.id}", reason=reason.strip() or None)
+    messages = {"ok": t(lang, "delsale.ok", id=arg), "already": t(lang, "delsale.already", id=arg)}
+    await msg.answer(messages.get(status) or t(lang, status))

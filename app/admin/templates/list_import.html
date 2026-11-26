@@ -2,7 +2,7 @@
 {% extends "sqladmin/list.html" %}
 
 {% block model_menu_bar %}
-{% if is_admin(request) %}
+{% if is_admin(request) or (can_write(request) and model_view.import_kind != 'couriers') %}
 <div class="ms-3 d-inline-block">
   <a href="#" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modal-file-import">
     <i class="fa-solid fa-file-import me-2"></i>{{ t("p.i.button") }}
@@ -14,7 +14,7 @@
 
 {% block content %}
 {{ super() }}
-{% if is_admin(request) %}
+{% if is_admin(request) or (can_write(request) and model_view.import_kind != 'couriers') %}
 {% set kind = model_view.import_kind %}
 <div class="modal fade" id="modal-file-import" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">

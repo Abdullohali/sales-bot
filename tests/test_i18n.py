@@ -76,10 +76,10 @@ async def h(session_maker, session):
 async def test_language_detected_from_telegram(h, session):
     h.language_codes[COURIER] = "uz"
     out = await h.text(COURIER, "/help")
-    assert texts(out).startswith("Sotuvni qanday yozish kerak")
+    assert texts(out).startswith("Joʻnatmani qanday rasmiylashtirish")
     h.language_codes[COURIER] = "en"
     out = await h.text(COURIER, "/help")
-    assert texts(out).startswith("How to record a sale")
+    assert texts(out).startswith("How to record a shipment")
 
     # /start remembers the detected language (invoices sent later use it)
     out = await h.text(COURIER, "/start")
@@ -88,7 +88,7 @@ async def test_language_detected_from_telegram(h, session):
     assert await catalog.get_lang(session, COURIER) == "en"
     h.language_codes[COURIER] = "uz"
     out = await h.text(COURIER, "/help")
-    assert texts(out).startswith("How to record a sale")
+    assert texts(out).startswith("How to record a shipment")
 
 
 async def test_unknown_telegram_language_uses_default(h):
@@ -137,13 +137,17 @@ async def test_sale_flow_in_uzbek_and_invoice_per_recipient_language(h, session)
     out = await h.text(COURIER, "abc")
     assert texts(out) == t("uz", "qty.invalid")
     out = await h.text(COURIER, "10")
-    assert "QQSsiz" in texts(out)
+    assert "QQSSIZ" in texts(out)
     out = await h.text(COURIER, "1000")
     assert "Yuk xati qoralamasi" in texts(out)
 
     out = await h.click(COURIER, DraftCB(action="finish").pack())
     assert t("uz", "sale.saved", id=1) in texts(out)
-    docs = {c.chat_id: c for c in out if isinstance(c, SendDocument)}
+    docs = {c.chat_id: c for c in out if isinstance(c, SendDocument) and c.document.filename.endswith(".xlsx")}
+    pdfs = {c.chat_id: c for c in out if isinstance(c, SendDocument) and c.document.filename.endswith(".pdf")}
+    if pdfs:  # PDF needs a TTF font (DejaVu in Docker / CI)
+        assert pdfs[COURIER].document.filename == "yuk_xati_1.pdf"
+        assert pdfs[ADMIN].document.filename == "invoice_1.pdf"
     assert docs[COURIER].document.filename == "yuk_xati_1.xlsx"
     assert docs[COURIER].caption.startswith("№1 yuk xati")
     assert docs[ADMIN].document.filename == "invoice_1.xlsx"
@@ -151,7 +155,7 @@ async def test_sale_flow_in_uzbek_and_invoice_per_recipient_language(h, session)
 
     ws = load_workbook(BytesIO(docs[ADMIN].document.data)).active
     assert ws["A1"].value.startswith("INVOICE № 1")
-    assert ws["A4"].value == "Buyer: Ресторан А"  # business data is not translated
+    assert ws["A5"].value == "Buyer: Ресторан А"  # business data is not translated
 
 
 async def test_admin_commands_in_english(h):
@@ -172,7 +176,14 @@ def test_template_of_every_language_imports(lang):
     rows, errors = parse_products_xlsx(build_products_template(lang), lang)
     assert errors == []
     assert rows == [
-        {"name": t(lang, "tpl.sample_name"), "unit": t(lang, "tpl.sample_unit"), "ikpu": "0" * 17, "unit_code": None}
+        {
+            "name": t(lang, "tpl.sample_name"),
+            "unit": t(lang, "tpl.sample_unit"),
+            "ikpu": None,
+            "unit_code": None,
+            "sort": None,
+            "vat_kind": "12",
+        }
     ]
 
 

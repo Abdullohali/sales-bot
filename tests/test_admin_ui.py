@@ -12,7 +12,7 @@ async def test_dashboard_empty(panel):  # noqa: F811
     login(panel, "boss")
     r = panel.get("/admin/?lang=en")
     assert r.status_code == 200
-    assert "Welcome, boss" in r.text and "Sales, last 7 days" in r.text and "No invoices yet" in r.text
+    assert "Welcome, boss" in r.text and "Sales (with VAT)" in r.text and "No invoices yet" in r.text
 
 
 async def test_dashboard_numbers(panel, session):  # noqa: F811

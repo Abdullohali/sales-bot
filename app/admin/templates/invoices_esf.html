@@ -1,0 +1,14 @@
+{% extends "_page.html" %}
+{% block page %}
+<div class="col-lg-8">
+<form method="post" action="?pks={{ pks }}" class="card">
+  <div class="card-body row g-3">
+    <div class="col-12">{% for s in sales %}<span class="badge bg-secondary-lt me-1">№{{ s.number }} · {{ t("esf." ~ s.esf_status) }}</span>{% endfor %}</div>
+    <div class="col-md-4"><label class="form-label">{{ t("col.esf") }}</label><select name="esf_status" class="form-select">{% for st in statuses %}<option value="{{ st }}">{{ t("esf." ~ st) }}</option>{% endfor %}</select></div>
+    {% if sales|length == 1 %}<div class="col-md-4"><label class="form-label">{{ t("p.f.esf_number") }}</label><input name="esf_number" class="form-control" value="{{ sales[0].esf_number or '' }}"></div>{% endif %}
+    <div class="col-md-4"><label class="form-label">{{ t("p.f.esf_date") }}</label><input type="date" name="esf_date" class="form-control"></div>
+  </div>
+  <div class="card-footer text-end"><button class="btn btn-primary" type="submit">{{ t("p.inv.save_esf") }}</button></div>
+</form>
+</div>
+{% endblock %}
